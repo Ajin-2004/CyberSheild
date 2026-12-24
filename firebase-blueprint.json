@@ -1,0 +1,237 @@
+{
+  "entities": {
+    "Organisation": {
+      "title": "Organisation",
+      "description": "Independent tenant company workspace in CyberShield",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "legalName": { "type": "string", "maxLength": 180 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "website": { "type": "string", "maxLength": 200 },
+        "industry": { "type": "string", "maxLength": 100 },
+        "companySize": { "type": "string", "maxLength": 40 },
+        "country": { "type": "string", "maxLength": 80 },
+        "state": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 300 },
+        "contactNumber": { "type": "string", "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "plan": { "type": "string", "enum": ["trial", "professional", "enterprise"] },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "onboardingCompleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "legalName", "displayName", "email", "ownerUid", "plan", "status", "createdAt"]
+    },
+    "EmployeeMember": {
+      "title": "EmployeeMember",
+      "description": "Organisation-scoped employee profile and membership record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128 },
+        "employeeId": { "type": "string", "maxLength": 40 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "username": { "type": "string", "maxLength": 60 },
+        "department": { "type": "string", "maxLength": 80 },
+        "designation": { "type": "string", "maxLength": 80 },
+        "managerId": { "type": "string", "maxLength": 60 },
+        "roleId": { "type": "string", "maxLength": 80 },
+        "contactNumber": { "type": "string", "maxLength": 40 },
+        "joiningDate": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["active", "invited", "suspended", "deactivated"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "employeeId", "fullName", "email", "roleId", "status"]
+    },
+    "Role": {
+      "title": "Role",
+      "description": "Configurable RBAC role with module-action permission matrix",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "isSystem": { "type": "boolean" },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "orgId", "name", "isActive"]
+    },
+    "Asset": {
+      "title": "Asset",
+      "description": "IT asset and inventory item belonging to an organisation",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "assetId": { "type": "string", "maxLength": 50 },
+        "name": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 60 },
+        "criticality": { "type": "string", "enum": ["Low", "Medium", "High", "Critical"] },
+        "environment": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["Active", "Maintenance", "Retired", "Archived"] }
+      },
+      "required": ["id", "orgId", "assetId", "name", "category", "criticality", "status"]
+    },
+    "Vulnerability": {
+      "title": "Vulnerability",
+      "description": "Vulnerability record linked to an asset with distinct CVSS, ZAP, and internal scores",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "vulnId": { "type": "string", "maxLength": 50 },
+        "cveId": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "maxLength": 200 },
+        "severity": { "type": "string", "enum": ["Critical", "High", "Medium", "Low", "Informational"] },
+        "status": { "type": "string", "enum": ["Open", "In Remediation", "Verified", "Accepted Risk", "False Positive"] }
+      },
+      "required": ["id", "orgId", "vulnId", "title", "severity", "status"]
+    },
+    "Risk": {
+      "title": "Risk",
+      "description": "Deterministic risk assessment entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "riskId": { "type": "string", "maxLength": 50 },
+        "title": { "type": "string", "maxLength": 200 },
+        "likelihood": { "type": "integer" },
+        "impact": { "type": "integer" },
+        "assetCriticality": { "type": "integer" },
+        "score": { "type": "number" },
+        "level": { "type": "string", "enum": ["Low", "Medium", "High", "Critical"] },
+        "status": { "type": "string", "enum": ["Open", "Mitigating", "Accepted", "Closed"] }
+      },
+      "required": ["id", "orgId", "riskId", "title", "likelihood", "impact", "assetCriticality", "score", "level", "status"]
+    },
+    "Incident": {
+      "title": "Incident",
+      "description": "Security incident record with full lifecycle tracking",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "incidentId": { "type": "string", "maxLength": 50 },
+        "title": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 60 },
+        "severity": { "type": "string", "enum": ["Critical", "High", "Medium", "Low"] },
+        "status": { "type": "string", "enum": ["Reported", "Under Investigation", "Containment", "Remediation", "Resolved", "Closed"] }
+      },
+      "required": ["id", "orgId", "incidentId", "title", "category", "severity", "status"]
+    },
+    "DocumentAssessment": {
+      "title": "DocumentAssessment",
+      "description": "AI-assisted document security assessment record and metadata",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["Pending", "Analysing", "Completed", "Failed"] },
+        "uploadedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "orgId", "fileName", "category", "status", "uploadedByUid"]
+    },
+    "ComplianceControl": {
+      "title": "ComplianceControl",
+      "description": "ISO/IEC 27001:2022 Annex A control tracking record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "controlRef": { "type": "string", "maxLength": 30 },
+        "domain": { "type": "string", "enum": ["Organisational", "People", "Physical", "Technological"] },
+        "status": { "type": "string", "enum": ["Not Started", "In Progress", "Implemented", "Not Applicable"] }
+      },
+      "required": ["id", "orgId", "controlRef", "domain", "status"]
+    },
+    "RemediationTask": {
+      "title": "RemediationTask",
+      "description": "Remediation task derived from vulnerabilities, risks, incidents, assessments, or compliance",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "taskId": { "type": "string", "maxLength": 50 },
+        "title": { "type": "string", "maxLength": 200 },
+        "priority": { "type": "string", "enum": ["Critical", "High", "Medium", "Low"] },
+        "status": { "type": "string", "enum": ["To Do", "In Progress", "Blocked", "Completed", "Verified"] }
+      },
+      "required": ["id", "orgId", "taskId", "title", "priority", "status"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only organisation audit trail record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "action": { "type": "string", "maxLength": 100 },
+        "resource": { "type": "string", "maxLength": 160 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "actorEmail", "action", "resource", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/orgs/{orgId}": {
+      "schema": { "$ref": "#/entities/Organisation" },
+      "description": "Tenant organisation root documents"
+    },
+    "/orgs/{orgId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/EmployeeMember" },
+      "description": "Organisation employee memberships and profiles"
+    },
+    "/orgs/{orgId}/roles/{roleId}": {
+      "schema": { "$ref": "#/entities/Role" },
+      "description": "Organisation RBAC roles"
+    },
+    "/orgs/{orgId}/assets/{assetId}": {
+      "schema": { "$ref": "#/entities/Asset" },
+      "description": "Organisation IT asset inventory"
+    },
+    "/orgs/{orgId}/vulnerabilities/{vulnId}": {
+      "schema": { "$ref": "#/entities/Vulnerability" },
+      "description": "Organisation vulnerability records"
+    },
+    "/orgs/{orgId}/risks/{riskId}": {
+      "schema": { "$ref": "#/entities/Risk" },
+      "description": "Organisation risk register"
+    },
+    "/orgs/{orgId}/incidents/{incidentId}": {
+      "schema": { "$ref": "#/entities/Incident" },
+      "description": "Organisation security incidents"
+    },
+    "/orgs/{orgId}/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/DocumentAssessment" },
+      "description": "Document security assessments"
+    },
+    "/orgs/{orgId}/controls/{controlId}": {
+      "schema": { "$ref": "#/entities/ComplianceControl" },
+      "description": "ISO 27001 control records"
+    },
+    "/orgs/{orgId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/RemediationTask" },
+      "description": "Remediation tracker tasks"
+    },
+    "/orgs/{orgId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable organisation audit trail"
+    },
+    "/orgs/{orgId}/state/{stateId}": {
+      "schema": { "$ref": "#/entities/Organisation" },
+      "description": "Organisation operational workspace state bundle (strictly tenant-isolated)"
+    }
+  }
+}

@@ -1,0 +1,213 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isPlatformAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'ajink7023@gmail.com' ||
+        exists(/databases/$(database)/documents/platformAdmins/$(request.auth.uid))
+      );
+    }
+
+    function isOrgOwner(orgId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/orgs/$(orgId)) &&
+        get(/databases/$(database)/documents/orgs/$(orgId)).data.ownerUid == request.auth.uid;
+    }
+
+    function isActiveMember(orgId) {
+      return isSignedIn() && (
+        isOrgOwner(orgId) ||
+        (
+          exists(/databases/$(database)/documents/orgs/$(orgId)/members/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/orgs/$(orgId)/members/$(request.auth.uid)).data.status == 'active'
+        )
+      );
+    }
+
+    function isValidOrg(data) {
+      return data.keys().hasAll(['id', 'legalName', 'displayName', 'email', 'ownerUid', 'plan', 'status']) &&
+        data.keys().hasOnly(['id', 'legalName', 'displayName', 'email', 'website', 'industry', 'companySize', 'country', 'state', 'city', 'address', 'contactNumber', 'description', 'ownerUid', 'plan', 'status', 'onboardingCompleted', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.legalName is string && data.legalName.size() > 0 && data.legalName.size() <= 180 &&
+        data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() > 3 && data.email.size() <= 160 &&
+        data.ownerUid is string && data.ownerUid.size() > 0 && data.ownerUid.size() <= 128 &&
+        data.plan in ['trial', 'professional', 'enterprise'] &&
+        data.status in ['active', 'suspended'];
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll(['id', 'orgId', 'employeeId', 'fullName', 'email', 'roleId', 'status']) &&
+        isValidId(data.id) &&
+        isValidId(data.orgId) &&
+        data.employeeId is string && data.employeeId.size() <= 40 &&
+        data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() > 3 && data.email.size() <= 160 &&
+        data.roleId is string && data.roleId.size() <= 80 &&
+        data.status in ['active', 'invited', 'suspended', 'deactivated'];
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'orgId', 'actorEmail', 'action', 'resource', 'timestamp']) &&
+        isValidId(data.id) &&
+        isValidId(data.orgId) &&
+        data.actorEmail is string && data.actorEmail.size() <= 160 &&
+        data.action is string && data.action.size() <= 100 &&
+        data.resource is string && data.resource.size() <= 160 &&
+        data.timestamp is string && data.timestamp.size() <= 64;
+    }
+
+    function isValidStateDoc(data) {
+      return data.keys().hasAll(['orgId', 'updatedAt']) &&
+        isValidId(data.orgId) &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidTenantItem(data, orgId) {
+      return data.keys().hasAll(['id', 'orgId']) &&
+        isValidId(data.id) &&
+        data.orgId == orgId;
+    }
+
+    // Health check document for connection validation
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Platform Admins list
+    match /platformAdmins/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && request.auth.uid == uid;
+      allow list, write: if isPlatformAdmin();
+    }
+
+    // Tenant Organisation root
+    match /orgs/{orgId} {
+      allow get: if isValidId(orgId) && (isActiveMember(orgId) || isPlatformAdmin());
+      allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || isPlatformAdmin());
+      allow create: if isValidId(orgId) && isSignedIn() && isValidOrg(incoming()) &&
+        incoming().id == orgId && incoming().ownerUid == request.auth.uid;
+      allow update: if isValidId(orgId) && isValidOrg(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerUid == existing().ownerUid &&
+        (isOrgOwner(orgId) || isPlatformAdmin());
+      allow delete: if isPlatformAdmin();
+
+      // Members / Employee Profiles
+      match /members/{memberId} {
+        allow get: if isValidId(memberId) && (
+          isPlatformAdmin() ||
+          isActiveMember(orgId) ||
+          (isSignedIn() && existing().email == request.auth.token.email)
+        );
+        allow list: if isActiveMember(orgId) || isPlatformAdmin();
+        allow create: if isValidId(memberId) && isSignedIn() && isValidMember(incoming()) &&
+          incoming().orgId == orgId &&
+          (isOrgOwner(orgId) || isPlatformAdmin());
+        allow update: if isValidId(memberId) && isValidMember(incoming()) &&
+          incoming().orgId == existing().orgId &&
+          incoming().id == existing().id &&
+          (isOrgOwner(orgId) || isPlatformAdmin());
+        allow delete: if isOrgOwner(orgId) || isPlatformAdmin();
+      }
+
+      // Workspace operational state snapshot (strictly tenant isolated)
+      match /state/{stateId} {
+        allow get: if isValidId(stateId) && (isActiveMember(orgId) || isPlatformAdmin());
+        allow list: if false;
+        allow create, update: if isValidId(stateId) && isValidStateDoc(incoming()) &&
+          incoming().orgId == orgId &&
+          (isActiveMember(orgId) || isPlatformAdmin());
+        allow delete: if false;
+      }
+
+      // Append-only immutable Audit Logs
+      match /auditLogs/{logId} {
+        allow get: if isValidId(logId) && (isActiveMember(orgId) || isPlatformAdmin());
+        allow list: if isActiveMember(orgId) || isPlatformAdmin();
+        allow create: if isValidId(logId) && isValidAuditLog(incoming()) &&
+          incoming().orgId == orgId &&
+          (isActiveMember(orgId) || isPlatformAdmin());
+        allow update, delete: if false;
+      }
+
+      // Generic strictly-scoped subcollections for modular records
+      match /roles/{docId} {
+        allow get: if isValidId(docId) && (isActiveMember(orgId) || isPlatformAdmin());
+        allow list: if isActiveMember(orgId) || isPlatformAdmin();
+        allow create, update: if isValidId(docId) && isValidTenantItem(incoming(), orgId) && (isOrgOwner(orgId) || isPlatformAdmin());
+        allow delete: if isValidId(docId) && (isOrgOwner(orgId) || isPlatformAdmin());
+      }
+
+      match /assets/{docId} {
+        allow get: if isValidId(docId) && (isActiveMember(orgId) || isPlatformAdmin());
+        allow list: if isActiveMember(orgId) || isPlatformAdmin();
+        allow create, update: if isValidId(docId) && isValidTenantItem(incoming(), orgId) && (isActiveMember(orgId) || isPlatformAdmin());
+        allow delete: if isValidId(docId) && (isOrgOwner(orgId) || isPlatformAdmin());
+      }
+
+      match /vulnerabilities/{docId} {
+        allow get: if isValidId(docId) && (isActiveMember(orgId) || isPlatformAdmin());
+        allow list: if isActiveMember(orgId) || isPlatformAdmin();
+        allow create, update: if isValidId(docId) && isValidTenantItem(incoming(), orgId) && (isActiveMember(orgId) || isPlatformAdmin());
+        allow delete: if isValidId(docId) && (isOrgOwner(orgId) || isPlatformAdmin());
+      }
+
+      match /risks/{docId} {
+        allow get: if isValidId(docId) && (isActiveMember(orgId) || isPlatformAdmin());
+        allow list: if isActiveMember(orgId) || isPlatformAdmin();
+        allow create, update: if isValidId(docId) && isValidTenantItem(incoming(), orgId) && (isActiveMember(orgId) || isPlatformAdmin());
+        allow delete: if isValidId(docId) && (isOrgOwner(orgId) || isPlatformAdmin());
+      }
+
+      match /incidents/{docId} {
+        allow get: if isValidId(docId) && (isActiveMember(orgId) || isPlatformAdmin());
+        allow list: if isActiveMember(orgId) || isPlatformAdmin();
+        allow create, update: if isValidId(docId) && isValidTenantItem(incoming(), orgId) && (isActiveMember(orgId) || isPlatformAdmin());
+        allow delete: if isValidId(docId) && (isOrgOwner(orgId) || isPlatformAdmin());
+      }
+
+      match /assessments/{docId} {
+        allow get: if isValidId(docId) && (isActiveMember(orgId) || isPlatformAdmin());
+        allow list: if isActiveMember(orgId) || isPlatformAdmin();
+        allow create, update: if isValidId(docId) && isValidTenantItem(incoming(), orgId) && (isActiveMember(orgId) || isPlatformAdmin());
+        allow delete: if isValidId(docId) && (isOrgOwner(orgId) || isPlatformAdmin());
+      }
+
+      match /controls/{docId} {
+        allow get: if isValidId(docId) && (isActiveMember(orgId) || isPlatformAdmin());
+        allow list: if isActiveMember(orgId) || isPlatformAdmin();
+        allow create, update: if isValidId(docId) && isValidTenantItem(incoming(), orgId) && (isActiveMember(orgId) || isPlatformAdmin());
+        allow delete: if isValidId(docId) && (isOrgOwner(orgId) || isPlatformAdmin());
+      }
+
+      match /tasks/{docId} {
+        allow get: if isValidId(docId) && (isActiveMember(orgId) || isPlatformAdmin());
+        allow list: if isActiveMember(orgId) || isPlatformAdmin();
+        allow create, update: if isValidId(docId) && isValidTenantItem(incoming(), orgId) && (isActiveMember(orgId) || isPlatformAdmin());
+        allow delete: if isValidId(docId) && (isOrgOwner(orgId) || isPlatformAdmin());
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "CyberShield",
+  "description": "Enterprise multi-tenant cybersecurity risk management SaaS platform. Identify. Assess. Prioritise. Protect.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
